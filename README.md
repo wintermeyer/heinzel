@@ -1,5 +1,9 @@
 # Heinzel — System Administration with Safety Guardrails
 
+<!-- yarkr:badges:start -->
+[![Indexed on Yarkr](https://api.yarkr.com/functions/v1/api/api/v1/badges/repos/wintermeyer/heinzel/version.svg)](https://yarkr.com/arks/wintermeyer/heinzel)
+<!-- yarkr:badges:end -->
+
 Heinzel is a set of rules that turns an AI coding assistant
 into a cautious, methodical sysadmin. Describe what you need
 in plain English. Heinzel works out the right commands for
@@ -69,6 +73,40 @@ Heinzel shares one SSH connection per host and keeps it open
 for 10 minutes after the last call. The sockets live in
 `~/.cache/heinzel` (mode 0700), so any process of your local
 user can use an open connection without the key.
+
+<!-- yarkr:install:start -->
+## Install with Yarkr
+
+This repo is indexed on [Yarkr](https://yarkr.com/arks/wintermeyer/heinzel) as the ark [wintermeyer/heinzel](https://yarkr.com/arks/wintermeyer/heinzel), so its skills install into Claude Code, Codex, Cursor and other agent harnesses with one command.
+
+### CLI
+
+Install the whole ark, which Yarkr keeps equal to this repo:
+
+```bash
+npx yarkr-cli sync wintermeyer/heinzel
+```
+
+Or add individual skills:
+
+```bash
+npx yarkr-cli add skill:wintermeyer/heinzel/heinzel-email
+npx yarkr-cli add skill:wintermeyer/heinzel/heinzel-housekeeping
+npx yarkr-cli add skill:wintermeyer/heinzel/heinzel-macos-cleanup
+```
+
+No Node.js? `curl -fsSL https://yarkr.com/install.sh | sh` (macOS, Linux) or `irm https://yarkr.com/install.ps1 | iex` (Windows PowerShell) installs `yarkr` as a standalone binary; then type `yarkr` in place of `npx yarkr-cli`.
+
+### MCP
+
+Connect your agent to the ark over MCP:
+
+```bash
+npx yarkr-cli mcp add wintermeyer/heinzel
+```
+
+Or point any MCP client at `https://api.yarkr.com/functions/v1/api/mcp/o/wintermeyer/heinzel`.
+<!-- yarkr:install:end -->
 
 ## What you can ask
 
