@@ -114,7 +114,7 @@ product for this work. Customers get a rule pack that
 installs into `pro/` of this checkout:
 
 ```
-$ bin/heinzel-extension add --pro git@github.com:wintermeyer/heinzel-pro-rules.git
+$ bin/heinzel-extension add --pro https://github.com/wintermeyer/heinzel-pro-rules.git
 $ bin/heinzel-extension status
 heinzel 3.8.0 extensions:
   heinzel-pro 1.0.0 (pro/): active, features: disks boot access
@@ -128,8 +128,9 @@ to rotate a secret with the one line. Even with every
 feature active, Heinzel asks first, and the guard's safety
 rules (power off, `sshd_config`, SSH keys) lift for nobody.
 
-The repository is private; the guide says how a customer
-gets in. `pro/` is gitignored and not MIT. The step-by-step guide is
+The repository is open to read, so that needs no account
+and no invitation; its licence allows use only with a paid
+Heinzel Pro contract. `pro/` is gitignored and not MIT. The step-by-step guide is
 in [docs/extensions.md](docs/extensions.md#heinzel-pro), the
 comparison of both products in
 [docs/heinzel-pro.md](docs/heinzel-pro.md).

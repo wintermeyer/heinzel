@@ -356,14 +356,16 @@ customers can do that work in their own Heinzel
 checkout. The Pro rule pack installs into `pro/`
 (version and features below are an example):
 
-    $ bin/heinzel-extension add --pro git@github.com:wintermeyer/heinzel-pro-rules.git
+    $ bin/heinzel-extension add --pro https://github.com/wintermeyer/heinzel-pro-rules.git
     Installed heinzel-pro 1.1.0 in pro/ (license: LicenseRef-Heinzel-Pro).
     Features: disks boot access
     Heinzel Pro is not MIT: read pro/LICENSE.
 
-The repository is private. The pack comes with
-every paid Heinzel Pro tariff; how to get your
-GitHub account invited is in
+The repository is open to read, so the command
+needs no account and no invitation. Reading is
+all that grants: the pack's licence allows
+installing and using it only with a paid Heinzel
+Pro contract. More in
 [Heinzel Pro's documentation](https://heinzel-pro.de/docs/en/extensions#heinzel-pro-in-your-own-heinzel).
 
 `--pro` is deliberate: nothing lands in `pro/`
