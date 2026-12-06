@@ -352,24 +352,43 @@ lifts those refusals.
 
 Heinzel answers some requests with one line:
 "This is a Heinzel Pro feature." Heinzel Pro
-customers can do that work in their own Heinzel
-checkout. The Pro rule pack installs into `pro/`
-(version and features below are an example):
+subscribers can do that work in their own Heinzel
+checkout. Heinzel then asks whether you have a
+subscription. Say yes and it fetches the Pro rule
+pack into `pro/` and records your answer:
 
-    $ bin/heinzel-extension add --pro https://github.com/wintermeyer/heinzel-pro-rules.git
-    Installed heinzel-pro 1.1.0 in pro/ (license: LicenseRef-Heinzel-Pro).
+    > Partition the new disk on web1.
+    This is a Heinzel Pro feature. Please upgrade to Heinzel Pro: https://heinzel-pro.de
+    Do you have a Heinzel Pro subscription?
+    > Yes.
+
+You can also do it yourself (version and features
+below are an example):
+
+    $ bin/heinzel-extension pro-confirm
+    Installed heinzel-pro 1.1.1 in pro/ (license: LicenseRef-Heinzel-Pro).
     Features: disks boot access
     Heinzel Pro is not MIT: read pro/LICENSE.
+    Recorded: you have a Heinzel Pro subscription. Features: disks boot access
+    Heinzel Pro's features may be used only with a current Heinzel Pro subscription.
+    Thank you for being a customer: https://heinzel-pro.de
 
-The repository is open to read, so the command
-needs no account and no invitation. Reading is
-all that grants: the pack's licence allows
-installing and using it only with a paid Heinzel
-Pro contract. More in
+**Nobody checks a contract.** The rule pack's
+repository is open to read, so the command needs no
+account and no invitation. Reading is all that
+grants: the pack's licence allows installing and
+using it only with a paid Heinzel Pro contract,
+and your yes is your word that you have one. It is
+kept in `memory/heinzel-pro-subscription`. Without
+it Pro lifts nothing, installed or not. More in
 [Heinzel Pro's documentation](https://heinzel-pro.de/docs/en/extensions#heinzel-pro-in-your-own-heinzel).
 
-`--pro` is deliberate: nothing lands in `pro/`
-without it, whatever the repository calls itself.
+**Each use says so.** Whenever Heinzel does Pro
+work, it opens with a short notice: this is a
+Heinzel Pro feature, for subscribers only, and
+thank you for being one. For disk, boot and account
+commands the guard hook shows the same line, once
+per session and feature.
 
 Pro lifts refusals one feature at a time. A feature
 is lifted when your Pro version ships the file
@@ -377,8 +396,9 @@ is lifted when your Pro version ships the file
 exactly those:
 
     $ bin/heinzel-extension status
-    heinzel 3.8.0 extensions:
-      heinzel-pro 1.0.0 (pro/): active, features: disks boot access
+    heinzel 3.9.0 extensions:
+      heinzel-pro 1.1.1 (pro/): active, features: disks boot access
+        for Heinzel Pro subscribers only, confirmed 2026-12-06
 
 | Feature | Work it lifts | Guard hook |
 | --- | --- | --- |
@@ -418,6 +438,7 @@ and are linked into `.claude/skills/` as
 `heinzel-pro-…`.
 
 To leave Pro: `bin/heinzel-extension remove pro`.
+It removes the pack and the recorded subscription.
 Your `memory/` is untouched.
 
 ## Licences

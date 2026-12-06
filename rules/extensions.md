@@ -105,6 +105,19 @@ so one feature at a time. A feature is lifted when
 the status line lists it:
 
     heinzel-pro 1.0.0 (pro/): active, features: disks access
+      for Heinzel Pro subscribers only, confirmed 2026-12-06
+
+Pro's rules are open to read and licensed to
+subscribers only. The user says once that they have
+a subscription, and until then Pro is installed
+and lifts nothing:
+
+    heinzel-pro 1.0.0 (pro/): INACTIVE, no subscription confirmed. …
+
+Ask the question and run `pro-confirm` exactly as
+`CLAUDE.md` → What Heinzel does not do says: only
+on the user's own yes in this session. Open every
+Pro request with the notice from there.
 
 Then, before the first step of such work, read
 `pro/features/<feature>.md` and follow it. `boot`
@@ -122,6 +135,9 @@ refused with the usual one line.
 - The guard hook asks the same script
   (`pro-feature <name>`) and lifts its disk, boot
   and access rules for exactly the listed features.
+  A command it lets through this way carries the
+  notice to the user, once per session and feature.
+  That does not replace yours.
 - Pro's files are not MIT. Never copy text from
   `pro/` into heinzel's own files, a memory file, a
   report, an email, an issue or a pull request.
@@ -137,8 +153,11 @@ guard hook denies every file edit under `pro/`.
 
     sh bin/heinzel-extension add <git url>
     sh bin/heinzel-extension add <git url> --ref v1.2.0
-    sh bin/heinzel-extension add --pro <git url>
+    sh bin/heinzel-extension pro-confirm
     sh bin/heinzel-extension remove <name>
+
+`pro-confirm` installs Heinzel Pro and records the
+subscription; `remove pro` deletes both.
 
 After `add`, show the user the list of rule files
 it printed and say that these rules will steer the

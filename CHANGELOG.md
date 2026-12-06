@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.9.0 — 2026-12-06
+
+- **Heinzel Pro by your word.** Heinzel Pro's rule
+  pack is open to read and licensed to subscribers.
+  Asked for Pro work, Heinzel now asks whether you
+  have a Heinzel Pro subscription; on your yes,
+  `bin/heinzel-extension pro-confirm` fetches the
+  pack into `pro/` and records the answer in
+  `memory/heinzel-pro-subscription`. Nobody checks a
+  contract.
+- **Upgrade: an installed Pro needs the yes once.**
+  A `pro/` from 3.8.0 lifts nothing until you run
+  `bin/heinzel-extension pro-confirm`; the status
+  line says so.
+- **Pro work says that it is Pro work.** Each such
+  request opens with a short notice: a Heinzel Pro
+  feature, for subscribers only. The guard hook
+  shows it for disk, boot and account commands,
+  once per session and feature.
+
 ## 3.8.0 — 2026-11-20
 
 - **Extensions.** A rule pack from somebody else, or

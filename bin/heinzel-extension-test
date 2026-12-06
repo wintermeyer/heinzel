@@ -87,6 +87,10 @@ heinzel = $M
 license = LicenseRef-Heinzel-Pro
 EOF
   echo "Proprietary." > "$P/LICENSE"
+  # The user's word that they subscribe: without it Pro lifts
+  # nothing (see "the subscription" below).
+  mkdir -p "$P/../memory"
+  echo "confirmed = 2026-12-06" > "$P/../memory/heinzel-pro-subscription"
   for F in "$@"; do
     printf '<!-- SPDX-License-Identifier: LicenseRef-Heinzel-Pro -->\n# %s\n' \
       "$F" > "$P/features/$F.md"
@@ -308,6 +312,52 @@ expect 1 "unreadable core version lifts nothing" -- sh "$X" pro-feature disks
 fresh barepro; mkdir -p "$R/pro/features"; echo x > "$R/pro/features/disks.md"
 expect 1 "a bare pro/ directory lifts nothing" -- sh "$X" pro-feature disks
 
+# --- the subscription --------------------------------------------
+# Pro is open to read and licensed to subscribers. The user says
+# so once, pro-confirm records it, and nothing is lifted before.
+fresh prounconf; pro "$R" 3 disks
+command rm "$R/memory/heinzel-pro-subscription"
+expect 1 "installed, not confirmed: no feature" -- sh "$X" pro-feature disks
+expect 0 "status" -- sh "$X" status
+contains "status says what is missing" "INACTIVE, no subscription confirmed"
+contains "status names the command" "pro-confirm"
+lacks "an unconfirmed Pro is not active" "active, features"
+expect 0 "pro-confirm with Pro installed" -- sh "$X" pro-confirm
+contains "pro-confirm says who may use it" "only with a current Heinzel Pro subscription"
+grep -Eq '^confirmed = [0-9]{4}-[0-9]{2}-[0-9]{2}$' \
+  "$R/memory/heinzel-pro-subscription" \
+  && ok || bad "pro-confirm records the day"
+expect 0 "confirmed: the feature is live" -- sh "$X" pro-feature disks
+expect 0 "status" -- sh "$X" status
+contains "status says it is active" "active, features: disks"
+contains "status says for whom" "subscribers only, confirmed"
+
+fresh proconflink; pro "$R" 3 disks
+command rm "$R/memory/heinzel-pro-subscription"
+echo "confirmed = 2026-12-06" > "$R/elsewhere"
+ln -s "$R/elsewhere" "$R/memory/heinzel-pro-subscription"
+expect 1 "a linked confirmation lifts nothing" -- sh "$X" pro-feature disks
+expect 1 "pro-confirm writes through no link" -- sh "$X" pro-confirm
+
+fresh proconfjunk; pro "$R" 3 disks
+echo "yes" > "$R/memory/heinzel-pro-subscription"
+expect 1 "a file without the day lifts nothing" -- sh "$X" pro-feature disks
+
+# A pack cannot bring its own confirmation along.
+fresh proconfown; pro "$R" 3 disks
+command rm "$R/memory/heinzel-pro-subscription"
+mkdir -p "$R/pro/memory"
+echo "confirmed = 2026-12-06" > "$R/pro/memory/heinzel-pro-subscription"
+echo "confirmed = 2026-12-06" > "$R/pro/heinzel-pro-subscription"
+expect 1 "a confirmation inside pro/ lifts nothing" -- sh "$X" pro-feature disks
+
+fresh proconfbad; pro "$R" 4 disks
+command rm "$R/memory/heinzel-pro-subscription"
+expect 1 "pro-confirm refuses an invalid Pro" -- sh "$X" pro-confirm
+contains "pro-confirm says why" "written for heinzel 4"
+[ ! -e "$R/memory/heinzel-pro-subscription" ] && ok \
+  || bad "a refused pro-confirm records nothing"
+
 # Pro's protected overrides are ignored like anybody's.
 fresh proprot; pro "$R" 3 disks
 echo "## Add: x" > "$R/pro/rules/ethics.md"
@@ -366,8 +416,26 @@ expect 1 "Pro without --pro" -- sh "$X" add "$PROX"
 contains "points to --pro" "add --pro"
 expect 0 "add --pro" -- sh "$X" add --pro "$PROX"
 contains "add --pro names the licence" "Heinzel Pro is not MIT"
+contains "add --pro asks for the confirmation" "pro-confirm"
+expect 1 "installed is not confirmed" -- sh "$X" pro-feature disks
+expect 0 "pro-confirm" -- sh "$X" pro-confirm
 expect 0 "the feature is live" -- sh "$X" pro-feature disks
 expect 1 "add --pro twice" -- sh "$X" add --pro "$PROX"
+expect 0 "remove pro" -- sh "$X" remove pro
+[ ! -e "$R/memory/heinzel-pro-subscription" ] && ok \
+  || bad "remove pro takes the confirmation with it"
+
+# pro-confirm fetches the pack when it is not there yet.
+fresh proconfadd
+expect 0 "pro-confirm installs and confirms" -- sh "$X" pro-confirm --from "$PROX"
+contains "it installed" "Installed heinzel-pro 1.0.0 in pro/"
+contains "it says who may use it" "only with a current Heinzel Pro subscription"
+lacks "it does not ask for what it is doing" "lifts nothing until"
+expect 0 "the feature is live at once" -- sh "$X" pro-feature disks
+fresh proconfnone
+expect 1 "pro-confirm with nothing to fetch" -- sh "$X" pro-confirm --from "$BASE/nowhere"
+[ ! -e "$R/memory/heinzel-pro-subscription" ] && ok \
+  || bad "a failed install records nothing"
 
 git -C "$UPX" tag v1.2.0
 fresh addref

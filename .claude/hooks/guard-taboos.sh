@@ -468,13 +468,76 @@ pro_lifts() {
   sh "$GUARD_ROOT/bin/heinzel-extension" pro-feature "$1" \
     >/dev/null 2>&1
 }
+# The features a command used with Pro's leave. pass says so.
+PRO_USED=""
 deny_pro() {
   # $1 feature, $2 reason
-  pro_lifts "$1" && return 0
+  if pro_lifts "$1"; then
+    case " $PRO_USED " in
+      *" $1 "*) ;;
+      *) PRO_USED="${PRO_USED:+$PRO_USED }$1" ;;
+    esac
+    return 0
+  fi
   case "$1" in
     disks) deny "$2; disk work is a Heinzel Pro feature" ;;
     *) deny "$2" ;;
   esac
+}
+
+# Nothing denied. Ordinary work ends here without a word and the
+# normal permission flow applies. Pro work says what it is: Pro's
+# rules are open to read and licensed to subscribers, the user
+# confirmed a subscription once (bin/heinzel-extension
+# pro-confirm), and each use reminds them, friendly and plain.
+# systemMessage is shown to the user, additionalContext reaches
+# the model so that its answer says it too. Neither decides
+# anything: the permission prompt stays where it was.
+#
+# Once per session and feature, or a partitioning job says it
+# twenty times. The mark lies in ~/.cache/heinzel under the
+# session's id, cut down to letters, digits and dashes because it
+# becomes a file name. No id, no jq or no writable cache: say it
+# every time, never not at all.
+pass() {
+  [ -n "$PRO_USED" ] || exit 0
+  SID=""
+  if command -v jq >/dev/null 2>&1; then
+    SID=$(printf '%s' "$INPUT" \
+      | jq -r '.session_id // empty' 2>/dev/null \
+      | LC_ALL=C tr -cd 'A-Za-z0-9-' | cut -c1-80) || SID=""
+  fi
+  if [ -n "$SID" ]; then
+    MARKS="$HOME/.cache/heinzel"
+    NEW=""
+    for F in $PRO_USED; do
+      [ -f "$MARKS/pro-notice.$SID.$F" ] || NEW=1
+    done
+    [ -n "$NEW" ] || exit 0
+    # In a subshell: a redirect that fails on a special builtin
+    # ends a POSIX shell, and the notice with it.
+    (
+      mkdir -p -m 700 "$MARKS"
+      for F in $PRO_USED; do
+        : > "$MARKS/pro-notice.$SID.$F"
+      done
+    ) 2>/dev/null
+  fi
+  printf '{"systemMessage":"Heinzel Pro (%s): this is a Heinzel Pro ' \
+    "$PRO_USED"
+  printf 'feature. It may be used only with a current Heinzel Pro '
+  printf 'subscription. Thank you for being a customer: '
+  printf 'https://heinzel-pro.de",'
+  printf '"hookSpecificOutput":{"hookEventName":"PreToolUse",'
+  printf '"additionalContext":"heinzel guard: this is Heinzel Pro '
+  printf 'work (%s), let through because the user confirmed a ' \
+    "$PRO_USED"
+  printf 'Heinzel Pro subscription. Tell the user in your answer, '
+  printf 'once for this request, in their language, friendly and '
+  printf 'plain: this is a Heinzel Pro feature and may be used only '
+  printf 'with a current Heinzel Pro subscription (CLAUDE.md - What '
+  printf 'Heinzel does not do)."}}\n'
+  exit 0
 }
 
 # --- File-edit tools (file mode) ------------------------------
@@ -636,7 +699,7 @@ bin/heinzel-extension, never written by hand" ;;
       esac
     done
   fi
-  exit 0
+  pass
 fi
 
 # The model must not disarm the guard from inside a command.
@@ -1230,4 +1293,4 @@ checks print data, not prose"
 esac
 
 # No taboo matched: no decision, normal permission flow applies.
-exit 0
+pass

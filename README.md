@@ -110,15 +110,22 @@ Ask for one and you get one line: "This is a Heinzel Pro
 feature." No rule you write and no extension changes that.
 
 [Heinzel Pro](https://heinzel-pro.de) is the commercial
-product for this work. Customers get a rule pack that
-installs into `pro/` of this checkout:
+product for this work. Its subscribers can do it here too:
+Heinzel asks whether you have a subscription, and on your
+yes it fetches the Pro rule pack into `pro/`. Or run it
+yourself:
 
 ```
-$ bin/heinzel-extension add --pro https://github.com/wintermeyer/heinzel-pro-rules.git
+$ bin/heinzel-extension pro-confirm
 $ bin/heinzel-extension status
-heinzel 3.8.0 extensions:
-  heinzel-pro 1.0.0 (pro/): active, features: disks boot access
+heinzel 3.9.0 extensions:
+  heinzel-pro 1.1.1 (pro/): active, features: disks boot access
+    for Heinzel Pro subscribers only, confirmed 2026-12-06
 ```
+
+Nobody checks a contract: your yes is your word. From then
+on every piece of Pro work opens with a short notice that it
+is a Heinzel Pro feature, for subscribers only.
 
 A feature is lifted when the pack ships the file
 `pro/features/<name>.md`. The status line lists those and
@@ -128,10 +135,10 @@ to rotate a secret with the one line. Even with every
 feature active, Heinzel asks first, and the guard's safety
 rules (power off, `sshd_config`, SSH keys) lift for nobody.
 
-The repository is open to read, so that needs no account
-and no invitation; its licence allows use only with a paid
-Heinzel Pro contract. `pro/` is gitignored and not MIT. The step-by-step guide is
-in [docs/extensions.md](docs/extensions.md#heinzel-pro), the
+The pack's repository is open to read, so that needs no
+account and no invitation; its licence allows use only with
+a paid Heinzel Pro contract. `pro/` is gitignored and not
+MIT. The step-by-step guide is in [docs/extensions.md](docs/extensions.md#heinzel-pro), the
 comparison of both products in
 [docs/heinzel-pro.md](docs/heinzel-pro.md).
 

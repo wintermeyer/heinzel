@@ -32,8 +32,10 @@ and firewall change stay in Heinzel. Heinzel Pro runs as a
 container, hosted or on your own servers; the details are on
 [heinzel-pro.de](https://heinzel-pro.de).
 
-Heinzel Pro customers can also do Pro's technical work in
-their own Heinzel checkout: the Pro rule pack installs into
-`pro/` and lifts the refusals feature by feature. It is
-commercial, not MIT. See
+Heinzel Pro subscribers can also do Pro's technical work in
+their own Heinzel checkout: asked for such work, Heinzel
+asks whether you have a subscription, and on your yes the
+Pro rule pack installs into `pro/` and lifts the refusals
+feature by feature. It is commercial, not MIT, and each use
+says so. See
 [extensions.md](extensions.md#heinzel-pro).
