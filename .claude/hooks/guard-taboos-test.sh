@@ -1350,6 +1350,9 @@ pro_fixture() {
   echo 'license = LicenseRef-Heinzel-Pro' \
     >> "$PRO_ROOT/pro/extension.conf"
   echo 'Proprietary.' > "$PRO_ROOT/pro/LICENSE"
+  mkdir -p "$PRO_ROOT/memory"
+  echo 'confirmed = 2026-12-06' \
+    > "$PRO_ROOT/memory/heinzel-pro-subscription"
   shift
   for FEATURE in "$@"; do
     echo "# $FEATURE" > "$PRO_ROOT/pro/features/$FEATURE.md"
@@ -1465,7 +1468,97 @@ if command -v jq >/dev/null 2>&1; then
   check_file pass Write file_path /srv/www/pro/features/x.md x
 fi
 
+# --- the notice: Pro work says that it is Pro work -------------
+# A lifted rule lets the command through and says, to the user
+# and to the model, that this is a Heinzel Pro feature for
+# subscribers. Once per session and feature, so that twenty
+# partition commands do not say it twenty times; without a
+# session to count in, every time.
+NOTICE_HOME="$PRO_ROOT/home"
+mkdir -p "$NOTICE_HOME"
+notice() {
+  # $1 yes|no, $2 command, $3 session id (optional), $4 needle
+  if [ -n "${3:-}" ] && command -v jq >/dev/null 2>&1; then
+    IN=$(json_for "$2" | jq -c --arg s "$3" '. + {session_id:$s}')
+  else
+    IN=$(json_for "$2")
+  fi
+  OUT=$(printf '%s' "$IN" \
+    | env -u HEINZEL_GUARD_DISABLE HOME="$NOTICE_HOME" sh "$HOOK")
+  GOT=no
+  case "$OUT" in
+    *'"systemMessage"'*"${4:-Heinzel Pro subscription}"*) GOT=yes ;;
+  esac
+  if [ "$GOT" = "$1" ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL [notice $1, got $GOT]: $2 -> $OUT"
+  fi
+}
+pro_fixture "$MAJOR" disks boot access
+notice yes 'mkfs.ext4 /dev/sda1'
+notice yes 'mkfs.ext4 /dev/sda1' '' '(disks)'
+notice yes 'grub-install /dev/sda' '' '(boot)'
+notice yes 'ssh root@h "visudo"' '' '(access)'
+notice yes 'mkfs.ext4 /dev/sda1 && grub-install /dev/sda' '' '(disks boot)'
+notice yes 'mkfs.ext4 /dev/sda1' '' 'additionalContext'
+# Ordinary work and denied work carry no notice.
+notice no 'ls -la /etc'
+notice no 'lsblk -f'
+notice no 'halt'
+notice no 'mkfs.ext4 /dev/sda1; halt'
+# What comes back is one JSON object and decides nothing: the
+# permission prompt stays where it was.
+if command -v jq >/dev/null 2>&1; then
+  OUT=$(json_for 'mkfs.ext4 /dev/sda1' \
+    | env -u HEINZEL_GUARD_DISABLE HOME="$NOTICE_HOME" sh "$HOOK")
+  if printf '%s' "$OUT" | jq -e '
+      (.systemMessage | type == "string")
+      and (.hookSpecificOutput.hookEventName == "PreToolUse")
+      and (.hookSpecificOutput | has("permissionDecision") | not)' \
+    >/dev/null 2>&1; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL: the notice is not the JSON a hook may print: $OUT"
+  fi
+  # Once per session and feature.
+  notice yes 'mkfs.ext4 /dev/sda1' sess-a
+  notice no 'mkfs.xfs /dev/sdb1' sess-a
+  notice no 'fdisk /dev/sdb' sess-a
+  notice yes 'grub-install /dev/sda' sess-a '(boot)'
+  notice no 'update-grub' sess-a
+  notice yes 'mkfs.ext4 /dev/sda1' sess-b
+  # A session id is a file name here: nothing in it leaves the
+  # cache directory.
+  notice yes 'mkfs.ext4 /dev/sda1' '../../escape'
+  [ ! -e "$PRO_ROOT/escape.disks" ] && [ ! -e "$NOTICE_HOME/escape.disks" ] \
+    && PASS=$((PASS + 1)) \
+    || { FAIL=$((FAIL + 1)); echo "FAIL: a session id left the cache"; }
+  # A cache that cannot be written says it every time instead of
+  # never.
+  NOTICE_HOME="$PRO_ROOT/nohome"
+  : > "$NOTICE_HOME"
+  notice yes 'mkfs.ext4 /dev/sda1' sess-c
+  notice yes 'mkfs.ext4 /dev/sda1' sess-c
+  NOTICE_HOME="$PRO_ROOT/home"
+  pro_fixture "$MAJOR" access
+  OUT=$(file_json Write file_path /etc/sudoers.d/deploy x \
+    | env -u HEINZEL_GUARD_DISABLE HOME="$NOTICE_HOME" sh "$HOOK" file)
+  case "$OUT" in
+    *'"systemMessage"'*'(access)'*) PASS=$((PASS + 1)) ;;
+    *) FAIL=$((FAIL + 1)); echo "FAIL: no notice for a file edit: $OUT" ;;
+  esac
+fi
+
 # Every doubt about pro/ denies.
+# ... no word from the user that they subscribe:
+pro_fixture "$MAJOR" disks boot access
+command rm "$PRO_ROOT/memory/heinzel-pro-subscription"
+check deny 'mkfs.ext4 /dev/sda1'
+check deny 'grub-install /dev/sda'
+check deny 'visudo'
 # ... a feature file that is empty:
 pro_fixture "$MAJOR" disks
 : > "$PRO_ROOT/pro/features/disks.md"

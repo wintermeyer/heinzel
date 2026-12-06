@@ -19,15 +19,19 @@
 #                                       Show what changed, then
 #                                       apply it (NAME or "pro")
 #   heinzel-extension remove NAME [--force]
+#   heinzel-extension pro-confirm       Record that you have a
+#                                       Heinzel Pro subscription,
+#                                       and install Heinzel Pro
+#                                       if it is not there yet
 #   heinzel-extension lint [NAME|PATH]  Check an extension the
 #                                       way an author needs it
 #   heinzel-extension --help
 #
 # For heinzel itself:
 #   heinzel-extension pro-feature NAME  Exit 0 when Heinzel Pro
-#                                       is active and carries
-#                                       that feature (the guard
-#                                       hook asks this)
+#                                       is active, confirmed and
+#                                       carries that feature (the
+#                                       guard hook asks this)
 #   heinzel-extension sync              Link Pro's skills into
 #                                       .claude/skills/
 #   heinzel-extension check-core        CI: no Pro file and no
@@ -47,6 +51,13 @@ PRO_DIR="$ROOT/pro"
 SKILL_DIR="$ROOT/.claude/skills"
 
 PRO_NAME=heinzel-pro
+# Heinzel Pro's rules are open to read and licensed to
+# subscribers only. pro-confirm fetches them from here.
+PRO_URL="https://github.com/wintermeyer/heinzel-pro-rules.git"
+# The user's word that they have a subscription, with its day.
+# It lies in memory/, the user's own state, and never in pro/:
+# what a pack ships must not be able to confirm itself.
+PRO_CONFIRM="$ROOT/memory/heinzel-pro-subscription"
 # The work plain heinzel refuses, one name per bullet of
 # CLAUDE.md -> What Heinzel does not do. Pro lifts a refusal by
 # shipping features/<name>.md. The guard hook backs the first
@@ -304,14 +315,77 @@ pro_features_present() {
   printf '%s' "${FOUND# }"
 }
 
+# --- the subscription -------------------------------------------
+# Nobody checks a contract here. The user says that they have a
+# Heinzel Pro subscription, once, and that word is what the
+# licence asks for. Without it Pro is installed and lifts
+# nothing. A link is no confirmation: it could point anywhere.
+
+pro_confirmed() {
+  [ -f "$PRO_CONFIRM" ] && [ ! -L "$PRO_CONFIRM" ] \
+    && grep -Eq '^confirmed = [0-9]{4}-[0-9]{2}-[0-9]{2}$' "$PRO_CONFIRM"
+}
+
+pro_confirmed_on() {
+  awk '/^confirmed = /{ print $3; exit }' "$PRO_CONFIRM" 2>/dev/null
+}
+
+pro_notice() {
+  echo "Heinzel Pro's features may be used only with a current" \
+    "Heinzel Pro subscription."
+  echo "Thank you for being a customer: https://heinzel-pro.de"
+}
+
+cmd_pro_confirm() {
+  FROM=$PRO_URL
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --from) shift; FROM=${1:-} ;;
+      *) die "usage: heinzel-extension pro-confirm" ;;
+    esac
+    shift
+  done
+  [ -n "$FROM" ] || die "usage: heinzel-extension pro-confirm"
+  [ -L "$PRO_CONFIRM" ] \
+    && die "memory/heinzel-pro-subscription is a link; remove it first"
+  if [ -e "$PRO_DIR" ]; then
+    validate "$PRO_DIR" pro \
+      || die "pro/ is installed but not valid: $V_REASON"
+  else
+    # Dies with its reason when the pack cannot be fetched or is
+    # not valid, and then nothing is recorded.
+    CONFIRMING=1
+    cmd_add --pro "$FROM"
+  fi
+  mkdir -p "$ROOT/memory" || die "cannot create memory/"
+  {
+    echo "# The user of this checkout said that they have a current"
+    echo "# Heinzel Pro subscription. bin/heinzel-extension pro-confirm"
+    echo "# wrote this; bin/heinzel-extension remove pro deletes it."
+    echo "confirmed = $(date +%Y-%m-%d)"
+  } > "$PRO_CONFIRM" || die "cannot write memory/heinzel-pro-subscription"
+  cmd_sync
+  echo "Recorded: you have a Heinzel Pro subscription." \
+    "Features: $(pro_features_present)"
+  pro_notice
+}
+
 # --- status -----------------------------------------------------
 
 status_line() {
   # $1 dir, $2 tier, $3 path as shown
   if validate "$1" "$2"; then
+    if [ "$2" = pro ] && ! pro_confirmed; then
+      echo "  $V_NAME $V_VERSION ($3): INACTIVE, no subscription" \
+        "confirmed. Ask the user whether they have a Heinzel Pro" \
+        "subscription; on their yes: sh bin/heinzel-extension pro-confirm"
+      return 0
+    fi
     if [ "$2" = pro ]; then
       FEAT=$(pro_features_present)
       echo "  $V_NAME $V_VERSION ($3): active, features: ${FEAT:-none}"
+      echo "    for Heinzel Pro subscribers only, confirmed" \
+        "$(tok "$(pro_confirmed_on)")"
       R=$(rule_names "$1" rules)
       [ -n "$R" ] && echo "    rules: $R"
     else
@@ -354,6 +428,7 @@ cmd_pro_feature() {
   done
   [ -n "$OK" ] || return 1
   [ -d "$PRO_DIR" ] || return 1
+  pro_confirmed || return 1
   validate "$PRO_DIR" pro || return 1
   FILE="$PRO_DIR/features/$WANT.md"
   [ -f "$FILE" ] && [ ! -L "$FILE" ] && [ -s "$FILE" ]
@@ -367,7 +442,8 @@ cmd_pro_feature() {
 cmd_sync() {
   [ -d "$SKILL_DIR" ] || return 0
   PRO_OK=""
-  [ -d "$PRO_DIR" ] && validate "$PRO_DIR" pro && PRO_OK=1
+  [ -d "$PRO_DIR" ] && validate "$PRO_DIR" pro && pro_confirmed \
+    && PRO_OK=1
   for L in "$SKILL_DIR"/heinzel-pro-*; do
     [ -L "$L" ] || continue
     if [ -z "$PRO_OK" ] || [ ! -f "$L/SKILL.md" ]; then
@@ -548,6 +624,9 @@ cmd_add() {
     echo "Features: $(pro_features_present)"
     cmd_sync
     echo "Heinzel Pro is not MIT: read pro/LICENSE."
+    [ -n "${CONFIRMING:-}" ] || pro_confirmed \
+      || echo "It lifts nothing until you confirm your" \
+      "subscription: bin/heinzel-extension pro-confirm"
   else
     echo "Rules: $(rule_names "$DEST" rules)"
     ignored_overrides "$DEST" | while IFS= read -r L; do
@@ -696,7 +775,10 @@ cmd_remove() {
   fi
   command rm -rf "$U_DIR" || die "could not remove $U_SHOWN"
   echo "Removed $U_SHOWN"
-  [ "$U_TIER" = pro ] && cmd_sync
+  if [ "$U_TIER" = pro ]; then
+    command rm -f "$PRO_CONFIRM"
+    cmd_sync
+  fi
   return 0
 }
 
@@ -819,6 +901,7 @@ case "$CMD" in
   remove) cmd_remove "$@" ;;
   lint) cmd_lint "$@" ;;
   pro-feature) cmd_pro_feature "$@" ;;
+  pro-confirm) cmd_pro_confirm "$@" ;;
   sync) cmd_sync ;;
   check-core) cmd_check_core ;;
   --help|-h|help) usage ;;
