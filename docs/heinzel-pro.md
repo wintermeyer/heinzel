@@ -24,6 +24,7 @@ request to change them with one line pointing to Pro.
 | What the agent may do | One guard, no off switch | Capabilities per tenant, off again per server: partitioning and OS replacement off from the start, identity and secrets on |
 | Evidence | Journal and changelog on the host | Audit chain, access review, policy as a file |
 | Own rules | Files in the checkout | Own rules per tenant and server, imported from a Heinzel checkout with its server memory, on top of the open rule set as a versioned bundle |
+| Extensions | `extensions/<name>/`, installed with one command | The same package, uploaded per tenant, read in a preview before it counts |
 
 Resetting the password of an existing account, adding a key
 the operator pastes in, and every package, config, service

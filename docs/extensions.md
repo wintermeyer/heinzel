@@ -43,6 +43,11 @@ rule, the later one wins:
 
 Your own rules always beat an extension.
 
+[Heinzel Pro](https://heinzel-pro.de) takes the same
+extension unchanged: its `.tar.gz` is uploaded there
+under Rules, "Extensions", and it has the same place
+in the order.
+
 ## Use an extension
 
 Everything goes through one script. Ask Heinzel
@@ -351,10 +356,15 @@ customers can do that work in their own Heinzel
 checkout. The Pro rule pack installs into `pro/`
 (version and features below are an example):
 
-    $ bin/heinzel-extension add --pro <git URL you received with Heinzel Pro>
-    Installed heinzel-pro 1.0.0 in pro/ (license: LicenseRef-Heinzel-Pro).
+    $ bin/heinzel-extension add --pro git@github.com:wintermeyer/heinzel-pro-rules.git
+    Installed heinzel-pro 1.1.0 in pro/ (license: LicenseRef-Heinzel-Pro).
     Features: disks boot access
     Heinzel Pro is not MIT: read pro/LICENSE.
+
+The repository is private. The pack comes with
+every paid Heinzel Pro tariff; how to get your
+GitHub account invited is in
+[Heinzel Pro's documentation](https://heinzel-pro.de/docs/en/extensions#heinzel-pro-in-your-own-heinzel).
 
 `--pro` is deliberate: nothing lands in `pro/`
 without it, whatever the repository calls itself.
