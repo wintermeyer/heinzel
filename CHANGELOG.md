@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.9.1 — 2026-12-07
+
+- **Familiar tools get their man page read first.**
+  On the BSDs, macOS and BusyBox, `ps`, `sed`,
+  `date` and friends take other flags than on
+  GNU/Linux. Heinzel now reads the man page lines of
+  each flag before its first use in a session, also
+  for flags that only sort: OpenBSD `ps -m` sorts by
+  virtual size, not by resident memory.
+- **A version check names the newest major.** It
+  searched for the newest release of the installed
+  series and could miss a newer major version. It
+  now reports both.
+
 ## 3.9.0 — 2026-12-06
 
 - **Heinzel Pro by your word.** Heinzel Pro's rule

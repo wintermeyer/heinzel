@@ -8,6 +8,13 @@ upgrades are available, but never force an upgrade.
 web search. Never rely on training data for version
 numbers. Cite the source URL when reporting.
 
+**Look up the newest version, not only the newest
+of the installed series.** A search for "PostgreSQL
+17 latest" finds 17's last patch and hides a newer
+major. Search for the project's newest stable
+release and report both: the newest release of the
+installed series and the newest major.
+
 ## When to Check
 
 ### During Housekeeping
@@ -81,8 +88,9 @@ Node.js Current).
 1. **Read `memory.md`** for the server. Identify
    all installed software with version numbers.
 2. **Web search** for the current stable version
-   of each item being checked. Use official
-   project sites or release pages.
+   of each item being checked: the newest major
+   and the newest release of the installed series.
+   Use official project sites or release pages.
 3. **Compare** installed vs current.
 4. **Classify** the result:
    - `UP TO DATE` — installed version matches or
