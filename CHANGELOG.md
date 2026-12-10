@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.9.2 — 2026-12-10
+
+- **An nginx test copy tests the copy.** A copy of
+  `/etc/nginx` made with `cp -a` keeps the
+  `sites-enabled` symlinks, so `nginx -t` on it reads
+  the live files and passes. Heinzel now copies with
+  `cp -rL` and checks that a broken snippet fails.
+
 ## 3.9.1 — 2026-12-07
 
 - **Familiar tools get their man page read first.**
