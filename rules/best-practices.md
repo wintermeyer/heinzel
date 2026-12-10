@@ -247,3 +247,11 @@ Files in `/etc` managed by a package will be
 overwritten or flagged on the next upgrade.
 → Use `.d/` drop-in directories, `dpkg-divert`,
 or the application's override mechanism.
+
+**An nginx test copy made with `cp -a`**
+`sites-enabled` links into the live config, so a
+copy made with `cp -a` tests the live files and
+passes whatever the change is.
+→ Copy with `cp -rL`, then prove the copy is what
+gets tested: a deliberately broken snippet must make
+`nginx -t` fail.
