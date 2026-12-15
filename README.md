@@ -12,6 +12,11 @@ SSH or on the local machine, inside
 [OpenCode](https://opencode.ai) or any terminal AI tool that
 reads project files and runs shell commands.
 
+[![Talk: Agentic Ops 2026, Systemadministration mit Agenten](https://i.ytimg.com/vi/3-ceZ0pjxfw/maxresdefault.jpg)](https://www.youtube.com/watch?v=3-ceZ0pjxfw)
+
+Talk (German): *Agentic Ops 2026, Systemadministration mit
+Agenten*, 30 min.
+
 ![Trailer: Heinzel at work](assets/heinzel-trailer.gif)
 
 Watch it work:
