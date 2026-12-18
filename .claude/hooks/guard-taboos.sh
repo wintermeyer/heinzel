@@ -439,7 +439,9 @@ if printf '%s' "$CMD" | grep -Eq "$KEY"; then
         dash = substr(s, RSTART + 2, 1) == "-"
         d = substr(s, RSTART + RLENGTH)
         id = "[A-Za-z_][A-Za-z0-9_]*"
-        if (d !~ ("^(" SQ id SQ "|\"" id "\"|" id ")([ \t;|&<>]|$)"))
+        # Quoted only: an unquoted body expands and joins lines
+        # that end in a backslash, so its end is not where it looks.
+        if (d !~ ("^(" SQ id SQ "|\"" id "\")([ \t;|&<>]|$)"))
           keep()
         match(d, id); d = substr(d, RSTART, RLENGTH)
         m = split(substr(tail, 2), L, "\n")
@@ -449,7 +451,7 @@ if printf '%s' "$CMD" | grep -Eq "$KEY"; then
           if ((t == d) != (k == m)) keep()
         }
       }
-      if (s ~ /#|\$\(|`/ || index(s, "$" SQ)) keep()
+      if (s ~ /#|\$\(|`/ || index(s, "$" SQ) || index(s, "$\"")) keep()
       n = length(s); st = 0; out = ""
       i = skipsp(1)
       if (match(substr(s, i), /^(ssh|scp|sftp)[ \t]/)) {
@@ -465,6 +467,7 @@ if printf '%s' "$CMD" | grep -Eq "$KEY"; then
         }
         if (st == 0) {
           if (index(";|()\n", c)) keep()
+          if (c == "<" && substr(s, i + 1, 1) == "<") hd = 1
           if (c == "&" && substr(s, i - 1, 1) != ">" \
             && substr(s, i + 1, 1) != ">") keep()
           if (c == SQ || c == "\"") {
@@ -481,7 +484,7 @@ if printf '%s' "$CMD" | grep -Eq "$KEY"; then
         } else if ((st == 1 && c == SQ) || (st == 2 && c == "\"")) st = 0
         out = out c; i++
       }
-      if (st) keep()
+      if (st || (tail != "" && !hd)) keep()
       printf "%s%s", out, tail
     }') || KCMD=$CMD
 fi

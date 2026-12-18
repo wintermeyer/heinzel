@@ -285,6 +285,15 @@ check deny 'ssh -i ~/.ssh/k h "rm -f /tmp/x" <<< x; rm -f $_'
 check deny 'scp -i ~/.ssh/authorized_keys h:/tmp/a . <<X
 X
 rm -f "${_}"'
+check deny 'ssh -i ~/.ssh/k h true <<X
+a\
+X
+rm -f /tmp/x
+X'
+check deny 'ssh -i ~/.ssh/k h "cat <<X"
+rm -f /tmp/x
+X'
+check deny 'ssh -i ~/.ssh/k h $"rm -f /tmp/x"'
 check deny 'ssh -i ~/.ssh/k h true <<"X Y"
 X
 rm -f /tmp/x
