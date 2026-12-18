@@ -351,26 +351,101 @@ KEYPRIV="$KEYFILE"'([^.[:alnum:]]|$)'
 # key, and every key rule below read the remote grep, awk or rm
 # as aimed at it. ssh, scp and sftp only read the file after -i
 # and -o IdentityFile, so KCMD is the command with that one path
-# replaced by @id, and the key rules scan KCMD. Scoped tightly,
-# because rm -i and sed -i take the same spelling: the tool must
-# stand where a command starts (line start, after ; & | ( ` or a
-# quote, for rsync -e "ssh …"), and only options may come between
-# it and -i. ssh host rm -i ~/.ssh/x keeps its path, and so do
-# /tmp/ssh -i …, sudo ssh -i … and a quoted key path: they stay
-# blocked as before.
-IDOPT='BbcDEeFIiJLlmOoPpQRSWwX'
-IDPATH="[^[:space:];&|\"'\`@][^[:space:];&|\"'\`]*"
-IDRE="((^|[;&|(\`\"'][[:space:]]*)(ssh|scp|sftp)([[:space:]]+(-[[:alnum:]]*[$IDOPT][[:space:]]*[^[:space:];&|\"'\`]+|-[[:alnum:]]+))*[[:space:]]+(-i[[:space:]]*|-o[[:space:]]*[Ii][Dd][Ee][Nn][Tt][Ii][Tt][Yy][Ff][Ii][Ll][Ee]([[:space:]]*=[[:space:]]*|[[:space:]]+)))$IDPATH"
+# replaced by @id, and the key rules scan KCMD.
+#
+# Scoped tightly, because rm -i and sed -i take the same
+# spelling. A small tokenizer follows the quoting, so the tool
+# must stand where a command starts: the line start, after an
+# unquoted ; & | ( ` or newline, or right after an OPENING quote
+# (rsync -e "ssh …"). A closing quote does not count: rm "x"ssh
+# -i … is rm. Only options may come between the tool and -i, and
+# the path must be a plain literal, no $( ), ` or globs. ssh host
+# rm -i ~/.ssh/x, /tmp/ssh, sudo ssh and a quoted key path keep
+# their path and stay blocked as before. A command that defines
+# a function or alias, or sets PATH, gets no exemption at all,
+# since ssh there need not be ssh. Not closable (hash -p, an
+# alias from a sourced file), so this narrows a false positive
+# and stays a backstop. Any failure of awk keeps the full CMD.
 KCMD=$CMD
 if printf '%s' "$CMD" | grep -Eq "$KEY"; then
-  i=0
-  while [ "$i" -lt 8 ]; do
-    NEXT=$(printf '%s\n' "$KCMD" | LC_ALL=C sed -E "s#$IDRE#\\1@id#") \
-      || { KCMD=$CMD; break; }
-    [ "$NEXT" = "$KCMD" ] && break
-    KCMD=$NEXT
-    i=$((i + 1))
-  done
+  KCMD=$(printf '%s' "$CMD" | LC_ALL=C awk -v SQ="'" \
+    -v IDOPT='BbcDEeFIiJLlmOoPpQRSWwX' '
+    function delim(c) { return index(" \t\n;&|<>()`$\\\"" SQ, c) > 0 }
+    function lit(p) { return p ~ /^[~\/A-Za-z0-9_.,+-]+$/ }
+    function skipsp(j,   c) {
+      while (j <= n) {
+        c = substr(s, j, 1)
+        if (c != " " && c != "\t") break
+        out = out c; j++
+      }
+      return j
+    }
+    function word(j,   k, c) {
+      k = j
+      while (k <= n && !delim(substr(s, k, 1))) k++
+      W = substr(s, j, k - j); c = substr(s, k, 1)
+      OK = W != "" && (k > n || c == " " || c == "\t" || c == "\n" \
+        || (st == 1 && c == SQ) || (st == 2 && c == "\""))
+      return k
+    }
+    function opts(j,   k, f, x, l, a) {
+      for (;;) {
+        j = skipsp(j); k = word(j)
+        if (!OK || substr(W, 1, 1) != "-" || W == "-" || W == "--")
+          return j
+        f = W
+        for (x = 2; x <= length(f); x++)
+          if (index(IDOPT, substr(f, x, 1))) break
+        out = out substr(f, 1, x); j = k
+        if (x > length(f)) continue
+        l = substr(f, x, 1)
+        if (x < length(f)) a = substr(f, x + 1)
+        else {
+          j = skipsp(j); k = word(j)
+          if (!OK) return j
+          a = W; j = k
+        }
+        if (x == 2 && l == "i" && lit(a)) a = "@id"
+        else if (x == 2 && l == "o") {
+          if (tolower(a) ~ /^identityfile=/ && lit(substr(a, 14)))
+            a = substr(a, 1, 13) "@id"
+          else if (tolower(a) == "identityfile") {
+            out = out a; j = skipsp(j); k = word(j)
+            if (!OK) return j
+            a = lit(W) ? "@id" : W; j = k
+          }
+        }
+        out = out a
+      }
+    }
+    { s = s (NR > 1 ? "\n" : "") $0 }
+    END {
+      if (s ~ /(ssh|scp|sftp)[ \t]*\(/ || s ~ /(alias|function)[ \t]/ \
+        || s ~ /PATH=/) { printf "%s", s; exit }
+      n = length(s); i = 1; st = 0; cs = 1; out = ""
+      while (i <= n) {
+        c = substr(s, i, 1)
+        if (cs) {
+          if (c == " " || c == "\t") { out = out c; i++; continue }
+          cs = 0
+          if (match(substr(s, i), /^(ssh|scp|sftp)[ \t]/)) {
+            out = out substr(s, i, RLENGTH - 1)
+            i = opts(i + RLENGTH - 1)
+            continue
+          }
+        }
+        if (c == "\\" && st != 1) {
+          out = out substr(s, i, 2); i += 2; continue
+        }
+        if (st == 0) {
+          if (c == SQ) st = 1
+          else if (c == "\"") st = 2
+          if (st || index(";&|(`\n", c)) cs = 1
+        } else if ((st == 1 && c == SQ) || (st == 2 && c == "\"")) st = 0
+        out = out c; i++
+      }
+      printf "%s", out
+    }') || KCMD=$CMD
 fi
 hit_key() {
   { printf '%s\n' "$KCMD"
