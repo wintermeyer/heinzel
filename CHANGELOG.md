@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.9.3 — 2026-12-18
+
+- **A login key no longer blocks the remote command.**
+  With `ssh -i` or `-o IdentityFile` pointing into
+  the key directory, the guard read every `install`,
+  `rm` or `awk` in the remote command as aimed at
+  that key and blocked plain reads. It now exempts
+  the login key of `ssh`, `scp` and `sftp` and
+  judges the remote command on its own.
+- **Windows without WSL connects without sharing.**
+  In Git Bash, connection sharing fails with
+  `mux_client_request_session`. Heinzel now uses the
+  fresh-login options there.
+
 ## 3.9.2 — 2026-12-10
 
 - **An nginx test copy tests the copy.** A copy of

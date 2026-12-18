@@ -123,9 +123,11 @@
 #     the same command look like a key operation. heinzel keeps
 #     its sockets in ~/.cache/heinzel for that reason
 #     (rules/ssh-connections.md).
-#   - rsync with -e "ssh -i ~/.ssh/id_..." AFTER its operands
-#     reads as a copy onto that key, because writes_to takes the
-#     last word as the destination. Put -e before the operands.
+#   - The login key of ssh, scp and sftp (-i, -o IdentityFile)
+#     is exempt only unquoted and only when the whole call is
+#     that one command: ssh -i "~/.ssh/k", sudo ssh -i …, or
+#     scp … && ssh -i … with a remote rm, install or awk is
+#     still blocked. Split the call. See KCMD.
 #
 # Being blocked is EXPECTED behavior. Explain it to the user.
 # Never rephrase, re-quote, or otherwise obfuscate a command to
@@ -137,6 +139,8 @@
 # writing ABOUT taboo commands there can still trigger it. Write
 # the message to a file with a non-Bash tool and use
 # `git commit -F <file>` — that executes nothing on any server.
+# Run guard test cases from a file (`sh script.sh`), never with
+# taboo paths on the command line: the guard scans the call itself.
 #
 # There is no off switch. Up to 2.x the operator could export
 # HEINZEL_GUARD_DISABLE=1 for an OS replacement; since 3.0 that
@@ -345,6 +349,149 @@ KEYDIR='(\.ssh|/conf/sshd)'
 KEY="($HOSTKEY|authorized_keys|$KEYDIR"'(/|[^[:alnum:]_.-]|$))'
 KEYFILE="($HOSTKEY"'[[:alnum:]_-]*key|\.ssh/id_[[:alnum:]_-]+|authorized_keys)'
 KEYPRIV="$KEYFILE"'([^.[:alnum:]]|$)'
+
+# The login key. ssh -i ~/.ssh/k host 'grep install …' names a
+# key, and every key rule below read the remote grep, awk or rm
+# as aimed at it. ssh, scp and sftp only read the file after -i
+# and -o IdentityFile, so KCMD is the command with that one path
+# replaced by @id, and the key rules scan KCMD.
+#
+# rm -i and sed -i take the same spelling, and a shell has many
+# ways to make data a command (xargs, eval, read, a function, an
+# alias, PATH) that no list here can close. So the exemption is
+# narrow on purpose: the WHOLE call must be one simple command
+# that starts with ssh, scp, sftp, or rsync with -e "ssh …".
+# Redirects (> log 2>&1) are fine, and so is a heredoc, whose
+# body is left as it is and scanned in full. Anything the small
+# tokenizer below cannot model exactly gets no exemption: ; | &&
+# ( ) $( ) ` # $'…' a second line without a heredoc, an open
+# quote at the end. Only options may come between the tool and
+# -i, and the path must be a plain literal. Everything else keeps
+# the old, stricter reading. Any failure of awk keeps the full
+# CMD.
+KCMD=$CMD
+if printf '%s' "$CMD" | grep -Eq "$KEY"; then
+  KCMD=$(printf '%s' "$CMD" | LC_ALL=C awk -v SQ="'" \
+    -v IDOPT='BbcDEeFIiJLlmOoPpQRSWwX' '
+    function delim(c) { return index(" \t\n;&|<>()`$\\\"" SQ, c) > 0 }
+    function lit(p) { return p ~ /^[~\/A-Za-z0-9_.,+-]+$/ }
+    function skipsp(j,   c) {
+      while (j <= n) {
+        c = substr(s, j, 1)
+        if (c != " " && c != "\t") break
+        out = out c; j++
+      }
+      return j
+    }
+    function word(j,   k, c) {
+      k = j
+      while (k <= n && !delim(substr(s, k, 1))) k++
+      W = substr(s, j, k - j); c = substr(s, k, 1)
+      OK = W != "" && (k > n || c == " " || c == "\t" \
+        || (st == 1 && c == SQ) || (st == 2 && c == "\""))
+      return k
+    }
+    function opts(j,   k, f, x, l, a) {
+      for (;;) {
+        j = skipsp(j); k = word(j)
+        if (!OK || substr(W, 1, 1) != "-" || W == "-" || W == "--")
+          return j
+        f = W
+        for (x = 2; x <= length(f); x++)
+          if (index(IDOPT, substr(f, x, 1))) break
+        out = out substr(f, 1, x); j = k
+        if (x > length(f)) continue
+        l = substr(f, x, 1)
+        if (x < length(f)) a = substr(f, x + 1)
+        else {
+          j = skipsp(j); k = word(j)
+          if (!OK) return j
+          a = W; j = k
+        }
+        if (x == 2 && l == "i" && lit(a)) a = "@id"
+        else if (x == 2 && l == "o") {
+          if (tolower(a) ~ /^identityfile=/ && lit(substr(a, 14)))
+            a = substr(a, 1, 13) "@id"
+          else if (tolower(a) == "identityfile") {
+            out = out a; j = skipsp(j); k = word(j)
+            if (!OK) return j
+            a = lit(W) ? "@id" : W; j = k
+          }
+        }
+        out = out a
+      }
+    }
+    function keep() { printf "%s", orig; exit }
+    { orig = orig (NR > 1 ? "\n" : "") $0 }
+    END {
+      # The call itself is the first line. Further lines are only
+      # allowed as the body of ONE heredoc that line opens, whose
+      # delimiter is the last line and no line before it: text
+      # after the end would run as a command, and $_ there could
+      # reach the key without naming it.
+      if (index(orig, "$_") || index(orig, "${")) keep()
+      s = orig; tail = ""; nl = index(s, "\n")
+      if (nl) {
+        tail = substr(s, nl); s = substr(s, 1, nl - 1)
+        h = s
+        if (index(s, "<<<") || gsub(/<</, "", h) != 1) keep()
+        if (!match(s, /<<-?[ \t]*/)) keep()
+        dash = substr(s, RSTART + 2, 1) == "-"
+        d = substr(s, RSTART + RLENGTH)
+        id = "[A-Za-z_][A-Za-z0-9_]*"
+        # Quoted only: an unquoted body expands and joins lines
+        # that end in a backslash, so its end is not where it looks.
+        if (d !~ ("^(" SQ id SQ "|\"" id "\")([ \t;|&<>]|$)"))
+          keep()
+        match(d, id); d = substr(d, RSTART, RLENGTH)
+        m = split(substr(tail, 2), L, "\n")
+        for (k = 1; k <= m; k++) {
+          t = L[k]
+          if (dash) sub(/^\t+/, "", t)
+          if ((t == d) != (k == m)) keep()
+        }
+      }
+      if (s ~ /#|\$\(|`/ || index(s, "$" SQ) || index(s, "$\"")) keep()
+      n = length(s); st = 0; out = ""
+      i = skipsp(1)
+      if (match(substr(s, i), /^(ssh|scp|sftp)[ \t]/)) {
+        out = out substr(s, i, RLENGTH - 1)
+        i = opts(i + RLENGTH - 1)
+        rs = 0
+      } else if (match(substr(s, i), /^rsync[ \t]/)) rs = 1
+      else keep()
+      while (i <= n) {
+        c = substr(s, i, 1)
+        if (c == "\\" && st != 1) {
+          out = out substr(s, i, 2); i += 2; continue
+        }
+        if (st == 0) {
+          if (index(";|()\n", c)) keep()
+          if (c == "<" && substr(s, i + 1, 1) == "<") hd = 1
+          if (c == "&" && substr(s, i - 1, 1) != ">" \
+            && substr(s, i + 1, 1) != ">") keep()
+          if (c == SQ || c == "\"") {
+            st = c == SQ ? 1 : 2
+            out = out c; i++
+            # rsync -e "ssh …": the quoted string is ssh itself.
+            if (rs && out ~ /[ \t]-e[ \t]*.$/ \
+              && match(substr(s, i), /^(ssh|scp|sftp)[ \t]/)) {
+              out = out substr(s, i, RLENGTH - 1)
+              i = opts(i + RLENGTH - 1)
+            }
+            continue
+          }
+        } else if ((st == 1 && c == SQ) || (st == 2 && c == "\"")) st = 0
+        out = out c; i++
+      }
+      if (st || (tail != "" && !hd)) keep()
+      printf "%s%s", out, tail
+    }') || KCMD=$CMD
+fi
+hit_key() {
+  { printf '%s\n' "$KCMD"
+    printf '%s' "$KCMD" | tr ';&|"'"'"'\n' '\n'; } | grep -Eq "$1"
+}
 
 # sshd's config: sshd_config, its drop-in directory, and a file
 # an appliance merges into it when it regenerates the config
@@ -958,11 +1105,12 @@ fi
 END="([\"'[:space:];|&)\`<>]|\$)"
 ENDARG="[\"']?([[:space:]]+(-[^[:space:]]*|[0-9]*[<>]+&?([[:space:]]*[^[:space:]]+)?))*[[:space:])\`]*(#.*)?\$"
 writes_to() {
-  hit "(^|[^[:alnum:]_.-])(tee|sponge)[[:space:]]([^;|&<>]*[[:space:]])?[^[:space:];|&]*$1$END" \
-    || hit "(^|[[:space:]])of=[^[:space:]]*$1$END" \
-    || hit "(^|[[:space:]])(-[oO]|-out|--output(-document)?)([[:space:]]+|=)?[^[:space:]=]*$1$END" \
-    || hit "(^|[^[:alnum:]_.-])(cp|rsync|scp)[[:space:]]([^;&|]*[[:space:]])?[^[:space:]]*$1$ENDARG" \
-    || hit "(^|[^[:alnum:]_.-])cp[[:space:]]([^;&|]*[[:space:]])?(-[[:alpha:]]*t[[:space:]]*|--target-directory[=[:space:]])[^[:space:]]*$1$END"
+  W=${2:-hit}
+  $W "(^|[^[:alnum:]_.-])(tee|sponge)[[:space:]]([^;|&<>]*[[:space:]])?[^[:space:];|&]*$1$END" \
+    || $W "(^|[[:space:]])of=[^[:space:]]*$1$END" \
+    || $W "(^|[[:space:]])(-[oO]|-out|--output(-document)?)([[:space:]]+|=)?[^[:space:]=]*$1$END" \
+    || $W "(^|[^[:alnum:]_.-])(cp|rsync|scp)[[:space:]]([^;&|]*[[:space:]])?[^[:space:]]*$1$ENDARG" \
+    || $W "(^|[^[:alnum:]_.-])cp[[:space:]]([^;&|]*[[:space:]])?(-[[:alpha:]]*t[[:space:]]*|--target-directory[=[:space:]])[^[:space:]]*$1$END"
 }
 
 # A redirect, tee, cp or download onto a disk device does what
@@ -987,7 +1135,7 @@ fi
 # sshd_config rule adds cp, since a copy onto it replaces it.
 CLOBBER='rm|shred|unlink|truncate|mv|chmod|chown|install|ln|setfacl|patch'
 HAS_KEY=0
-hit "$KEY" && HAS_KEY=1
+hit_key "$KEY" && HAS_KEY=1
 if [ "$HAS_KEY" -eq 1 ] \
   && { hit "(^|[^[:alnum:]_-])($CLOBBER)([^[:alnum:]_-]|\$)" \
        || hit '(^|[[:space:]])(-delete|--remove-s(ource|ent)-files)([[:space:]]|$)'; }
@@ -1002,7 +1150,7 @@ fi
 # ssh-keygen -f onto an existing private key overwrites it.
 # Reading a .pub (for a fingerprint) stays allowed.
 if hit '(^|[^[:alnum:]_-])ssh-keygen([^[:alnum:]_-]|$)' \
-  && hit "$KEYPRIV"; then
+  && hit_key "$KEYPRIV"; then
   deny "ssh-keygen pointed at an existing key overwrites it - a \
 fingerprint of a .pub runs in a call of its own, with no private \
 key path in it"
@@ -1023,7 +1171,7 @@ fi
 # --- Writes INTO an SSH key -----------------------------------
 # Writing into a key file replaces it as surely as deleting it.
 if [ "$HAS_KEY" -eq 1 ]; then
-  if writes_to "($KEYFILE|$KEYDIR/?)"; then
+  if writes_to "($KEYFILE|$KEYDIR/?)" hit_key; then
     deny "writing into an SSH key file or a key directory \
 replaces the keys there"
   fi
@@ -1234,7 +1382,7 @@ fi
 # cat, grep, jq, stat or sshd -T instead, which is what the rule
 # files use anyway.
 if hit "$INTERP"; then
-  if hit "$KEY"; then
+  if hit_key "$KEY"; then
     deny "an interpreter with an SSH key path on its command \
 line can overwrite or delete the key, and a pattern matcher \
 cannot tell that from a read - read keys with cat, stat or \

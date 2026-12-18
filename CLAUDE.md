@@ -178,6 +178,13 @@ across calls. A SessionStart hook creates the socket
 directory; where hooks do not run (OpenCode), run
 `mkdir -p -m 700 ~/.cache/heinzel` first.
 
+**Windows without WSL** (`uname -s` starts with
+`MINGW`, `MSYS` or `CYGWIN`): sharing fails there
+(`mux_client_request_session: read from master
+failed`). Use the fresh-login options on every
+call and bundle strictly
+(`rules/ssh-connections.md`).
+
 Write the options inline on every call. Never store
 them in a shell variable (`S="ssh -o …"; $S host`):
 zsh does not word-split it, and shell state does not
