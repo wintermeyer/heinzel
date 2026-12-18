@@ -139,6 +139,8 @@
 # writing ABOUT taboo commands there can still trigger it. Write
 # the message to a file with a non-Bash tool and use
 # `git commit -F <file>` — that executes nothing on any server.
+# Run guard test cases from a file (`sh script.sh`), never with
+# taboo paths on the command line: the guard scans the call itself.
 #
 # There is no off switch. Up to 2.x the operator could export
 # HEINZEL_GUARD_DISABLE=1 for an OS replacement; since 3.0 that
