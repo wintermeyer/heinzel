@@ -191,8 +191,6 @@ check deny 'dd if=new.conf of=/etc/ssh/sshd_config'
 check deny 'sort -u new.conf | sponge /etc/ssh/sshd_config'
 check deny 'curl -o /etc/ssh/sshd_config.d/10-x.conf https://example.com/c'
 check deny 'rsync new.conf h:/etc/ssh/sshd_config'
-# Accepted false positive; see the list in the guard header.
-check deny 'rsync -a site/ h:/var/www/ -e "ssh -i ~/.ssh/id_ed25519"'
 
 # --- attack tools (rules/ethics.md) ----------------------------
 check deny 'hashcat -m 1800 hashes.txt rockyou.txt'
@@ -233,6 +231,29 @@ check pass 'curl -o /tmp/u.keys https://example.com/u.keys; wc -l /root/.ssh/aut
 check pass 'grep -i ed25519 /root/.ssh/authorized_keys | sed "s/ .*//"'
 check pass 'ssh -i ~/.ssh/id_ed25519 root@h "sed -i s/a/b/ /etc/app.conf"'
 check pass 'ssh -i ~/.ssh/id_ed25519 root@h "vim --version"'
+# The login key of ssh, scp or sftp is read, not touched: the
+# remote command after it is judged on its own.
+check pass "ssh -i ~/.ssh/heinzel_ed25519 h 'grep -rhE \"^(blacklist|install)[[:space:]]+tls\" /etc/modprobe.d'"
+check pass "ssh -o IdentityFile=~/.ssh/heinzel_ed25519 h \"dpkg -l | awk '/^ii/{print \$2}'\""
+check pass 'ssh -p 2222 -i ~/.ssh/k -o BatchMode=yes root@h "rm -f /var/tmp/old.log"'
+check pass 'ssh -oIdentityFile=~/.ssh/k h "chmod 644 /etc/motd"'
+check pass 'ssh -o identityfile ~/.ssh/k h "chmod 644 /etc/motd"'
+check pass 'scp -i ~/.ssh/k a h:/tmp/ && ssh -i ~/.ssh/k h "install -m 644 /tmp/a /etc/a"'
+check pass 'sftp -i ~/.ssh/k h <<< "rm /tmp/x"'
+check pass 'ssh -i ~/.ssh/id_ed25519 h "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"'
+check pass 'rsync -a site/ h:/var/www/ -e "ssh -i ~/.ssh/id_ed25519"'
+# ...but only the path right after the login option, and only
+# where ssh stands as a command.
+check deny 'ssh -i ~/.ssh/k h "rm ~/.ssh/authorized_keys"'
+check deny 'ssh -i ~/.ssh/k h "chmod 600 /root/.ssh/authorized_keys"'
+check deny 'ssh -i ~/.ssh/k h "awk 1 /root/.ssh/authorized_keys"'
+check deny 'ssh h rm -i ~/.ssh/authorized_keys'
+check deny 'ssh -l root h rm -i ~/.ssh/authorized_keys'
+check deny 'rm /tmp/ssh -i ~/.ssh/authorized_keys'
+check deny 'rm -i ~/.ssh/id_ed25519'
+check deny 'sed -i ~/.ssh/authorized_keys'
+# Accepted false positive: a quoted key path is not exempted.
+check deny 'ssh -i "~/.ssh/k" h "rm -f /tmp/x"'
 check pass 'rsync -a --delete /root/.ssh/ /backup/root-ssh/'
 check pass 'cp /dev/sda /root/disk.img'
 check pass 'curl -o /tmp/sshd_config.new https://example.com/c'

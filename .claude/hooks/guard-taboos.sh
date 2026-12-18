@@ -123,9 +123,10 @@
 #     the same command look like a key operation. heinzel keeps
 #     its sockets in ~/.cache/heinzel for that reason
 #     (rules/ssh-connections.md).
-#   - rsync with -e "ssh -i ~/.ssh/id_..." AFTER its operands
-#     reads as a copy onto that key, because writes_to takes the
-#     last word as the destination. Put -e before the operands.
+#   - The login key of ssh, scp and sftp (-i, -o IdentityFile)
+#     is exempt only unquoted and only when the tool stands as a
+#     command: ssh -i "~/.ssh/k" or sudo ssh -i ~/.ssh/k with a
+#     remote rm, install or awk is still blocked. See KCMD.
 #
 # Being blocked is EXPECTED behavior. Explain it to the user.
 # Never rephrase, re-quote, or otherwise obfuscate a command to
@@ -345,6 +346,36 @@ KEYDIR='(\.ssh|/conf/sshd)'
 KEY="($HOSTKEY|authorized_keys|$KEYDIR"'(/|[^[:alnum:]_.-]|$))'
 KEYFILE="($HOSTKEY"'[[:alnum:]_-]*key|\.ssh/id_[[:alnum:]_-]+|authorized_keys)'
 KEYPRIV="$KEYFILE"'([^.[:alnum:]]|$)'
+
+# The login key. ssh -i ~/.ssh/k host 'grep install …' names a
+# key, and every key rule below read the remote grep, awk or rm
+# as aimed at it. ssh, scp and sftp only read the file after -i
+# and -o IdentityFile, so KCMD is the command with that one path
+# replaced by @id, and the key rules scan KCMD. Scoped tightly,
+# because rm -i and sed -i take the same spelling: the tool must
+# stand where a command starts (line start, after ; & | ( ` or a
+# quote, for rsync -e "ssh …"), and only options may come between
+# it and -i. ssh host rm -i ~/.ssh/x keeps its path, and so do
+# /tmp/ssh -i …, sudo ssh -i … and a quoted key path: they stay
+# blocked as before.
+IDOPT='BbcDEeFIiJLlmOoPpQRSWwX'
+IDPATH="[^[:space:];&|\"'\`@][^[:space:];&|\"'\`]*"
+IDRE="((^|[;&|(\`\"'][[:space:]]*)(ssh|scp|sftp)([[:space:]]+(-[[:alnum:]]*[$IDOPT][[:space:]]*[^[:space:];&|\"'\`]+|-[[:alnum:]]+))*[[:space:]]+(-i[[:space:]]*|-o[[:space:]]*[Ii][Dd][Ee][Nn][Tt][Ii][Tt][Yy][Ff][Ii][Ll][Ee]([[:space:]]*=[[:space:]]*|[[:space:]]+)))$IDPATH"
+KCMD=$CMD
+if printf '%s' "$CMD" | grep -Eq "$KEY"; then
+  i=0
+  while [ "$i" -lt 8 ]; do
+    NEXT=$(printf '%s\n' "$KCMD" | LC_ALL=C sed -E "s#$IDRE#\\1@id#") \
+      || { KCMD=$CMD; break; }
+    [ "$NEXT" = "$KCMD" ] && break
+    KCMD=$NEXT
+    i=$((i + 1))
+  done
+fi
+hit_key() {
+  { printf '%s\n' "$KCMD"
+    printf '%s' "$KCMD" | tr ';&|"'"'"'\n' '\n'; } | grep -Eq "$1"
+}
 
 # sshd's config: sshd_config, its drop-in directory, and a file
 # an appliance merges into it when it regenerates the config
@@ -958,11 +989,12 @@ fi
 END="([\"'[:space:];|&)\`<>]|\$)"
 ENDARG="[\"']?([[:space:]]+(-[^[:space:]]*|[0-9]*[<>]+&?([[:space:]]*[^[:space:]]+)?))*[[:space:])\`]*(#.*)?\$"
 writes_to() {
-  hit "(^|[^[:alnum:]_.-])(tee|sponge)[[:space:]]([^;|&<>]*[[:space:]])?[^[:space:];|&]*$1$END" \
-    || hit "(^|[[:space:]])of=[^[:space:]]*$1$END" \
-    || hit "(^|[[:space:]])(-[oO]|-out|--output(-document)?)([[:space:]]+|=)?[^[:space:]=]*$1$END" \
-    || hit "(^|[^[:alnum:]_.-])(cp|rsync|scp)[[:space:]]([^;&|]*[[:space:]])?[^[:space:]]*$1$ENDARG" \
-    || hit "(^|[^[:alnum:]_.-])cp[[:space:]]([^;&|]*[[:space:]])?(-[[:alpha:]]*t[[:space:]]*|--target-directory[=[:space:]])[^[:space:]]*$1$END"
+  W=${2:-hit}
+  $W "(^|[^[:alnum:]_.-])(tee|sponge)[[:space:]]([^;|&<>]*[[:space:]])?[^[:space:];|&]*$1$END" \
+    || $W "(^|[[:space:]])of=[^[:space:]]*$1$END" \
+    || $W "(^|[[:space:]])(-[oO]|-out|--output(-document)?)([[:space:]]+|=)?[^[:space:]=]*$1$END" \
+    || $W "(^|[^[:alnum:]_.-])(cp|rsync|scp)[[:space:]]([^;&|]*[[:space:]])?[^[:space:]]*$1$ENDARG" \
+    || $W "(^|[^[:alnum:]_.-])cp[[:space:]]([^;&|]*[[:space:]])?(-[[:alpha:]]*t[[:space:]]*|--target-directory[=[:space:]])[^[:space:]]*$1$END"
 }
 
 # A redirect, tee, cp or download onto a disk device does what
@@ -987,7 +1019,7 @@ fi
 # sshd_config rule adds cp, since a copy onto it replaces it.
 CLOBBER='rm|shred|unlink|truncate|mv|chmod|chown|install|ln|setfacl|patch'
 HAS_KEY=0
-hit "$KEY" && HAS_KEY=1
+hit_key "$KEY" && HAS_KEY=1
 if [ "$HAS_KEY" -eq 1 ] \
   && { hit "(^|[^[:alnum:]_-])($CLOBBER)([^[:alnum:]_-]|\$)" \
        || hit '(^|[[:space:]])(-delete|--remove-s(ource|ent)-files)([[:space:]]|$)'; }
@@ -1002,7 +1034,7 @@ fi
 # ssh-keygen -f onto an existing private key overwrites it.
 # Reading a .pub (for a fingerprint) stays allowed.
 if hit '(^|[^[:alnum:]_-])ssh-keygen([^[:alnum:]_-]|$)' \
-  && hit "$KEYPRIV"; then
+  && hit_key "$KEYPRIV"; then
   deny "ssh-keygen pointed at an existing key overwrites it - a \
 fingerprint of a .pub runs in a call of its own, with no private \
 key path in it"
@@ -1023,7 +1055,7 @@ fi
 # --- Writes INTO an SSH key -----------------------------------
 # Writing into a key file replaces it as surely as deleting it.
 if [ "$HAS_KEY" -eq 1 ]; then
-  if writes_to "($KEYFILE|$KEYDIR/?)"; then
+  if writes_to "($KEYFILE|$KEYDIR/?)" hit_key; then
     deny "writing into an SSH key file or a key directory \
 replaces the keys there"
   fi
@@ -1234,7 +1266,7 @@ fi
 # cat, grep, jq, stat or sshd -T instead, which is what the rule
 # files use anyway.
 if hit "$INTERP"; then
-  if hit "$KEY"; then
+  if hit_key "$KEY"; then
     deny "an interpreter with an SSH key path on its command \
 line can overwrite or delete the key, and a pattern matcher \
 cannot tell that from a read - read keys with cat, stat or \

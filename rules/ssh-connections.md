@@ -96,6 +96,16 @@ that host finish, then repeat the call as usual.
   create the directory
   (`mkdir -p -m 700 ~/.cache/heinzel`) and repeat
   the call.
+- **No sharing on Windows outside WSL.** In Git
+  Bash, MSYS2 and Cygwin (`uname -s` starts with
+  `MINGW`, `MSYS` or `CYGWIN`) calls with the
+  standard options fail with
+  `mux_client_request_session: read from master
+  failed: Connection reset by peer`. Check
+  `uname -s` once per session there and use the
+  fresh-login options on every call instead. Each
+  call is then a new login, so section 1 matters
+  twice as much. WSL behaves like Linux.
 - **`scp` never starts a master.** It passes
   `-oControlMaster=no` ahead of your options, so it
   only reuses one. Open it with an `ssh` call first;
