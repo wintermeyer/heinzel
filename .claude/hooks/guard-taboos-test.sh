@@ -274,6 +274,14 @@ check pass "ssh -i ~/.ssh/k root@h 'sh -s' <<'EOS'
 dpkg -l | awk '/^ii/{print \$2}'
 grep -rhE '^(blacklist|install)[[:space:]]+tls' /etc/modprobe.d
 EOS"
+check deny 'scp -i ~/.ssh/authorized_keys h:/tmp/a . <<X
+X
+rm -f "$_"'
+check deny 'ssh -i ~/.ssh/authorized_keys h true <<X
+X
+X
+rm -f /tmp/x'
+check deny 'ssh -i ~/.ssh/k h "rm -f /tmp/x" <<< x; rm -f $_'
 check deny 'ssh -i ~/.ssh/k h "rm -f /tmp/x" # "'
 check deny "ssh -i ~/.ssh/k h \$'rm -f /tmp/x'"
 # Accepted false positives: a quoted key path, and a login key in

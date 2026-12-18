@@ -425,11 +425,25 @@ if printf '%s' "$CMD" | grep -Eq "$KEY"; then
     { orig = orig (NR > 1 ? "\n" : "") $0 }
     END {
       # The call itself is the first line. Further lines are only
-      # allowed as the body of a heredoc that line opens.
+      # allowed as the body of ONE heredoc that line opens, whose
+      # delimiter is the last line and no line before it: text
+      # after the end would run as a command, and $_ there could
+      # reach the key without naming it.
+      if (index(orig, "$_")) keep()
       s = orig; tail = ""; nl = index(s, "\n")
       if (nl) {
-        if (!index(substr(s, 1, nl), "<<")) keep()
         tail = substr(s, nl); s = substr(s, 1, nl - 1)
+        h = s
+        if (index(s, "<<<") || gsub(/<</, "", h) != 1) keep()
+        if (!match(s, /<<-?[ \t]*/)) keep()
+        d = substr(s, RSTART + RLENGTH)
+        sub(/[ \t<>;|&].*$/, "", d); gsub(/"/, "", d); gsub(SQ, "", d)
+        if (d !~ /^[A-Za-z_][A-Za-z0-9_]*$/) keep()
+        m = split(substr(tail, 2), L, "\n")
+        for (k = 1; k <= m; k++) {
+          t = L[k]; sub(/^[ \t]+/, "", t)
+          if ((t == d) != (k == m)) keep()
+        }
       }
       if (s ~ /#|\$\(|`/ || index(s, "$" SQ)) keep()
       n = length(s); st = 0; out = ""
