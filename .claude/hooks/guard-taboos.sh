@@ -429,19 +429,23 @@ if printf '%s' "$CMD" | grep -Eq "$KEY"; then
       # delimiter is the last line and no line before it: text
       # after the end would run as a command, and $_ there could
       # reach the key without naming it.
-      if (index(orig, "$_")) keep()
+      if (index(orig, "$_") || index(orig, "${")) keep()
       s = orig; tail = ""; nl = index(s, "\n")
       if (nl) {
         tail = substr(s, nl); s = substr(s, 1, nl - 1)
         h = s
         if (index(s, "<<<") || gsub(/<</, "", h) != 1) keep()
         if (!match(s, /<<-?[ \t]*/)) keep()
+        dash = substr(s, RSTART + 2, 1) == "-"
         d = substr(s, RSTART + RLENGTH)
-        sub(/[ \t<>;|&].*$/, "", d); gsub(/"/, "", d); gsub(SQ, "", d)
-        if (d !~ /^[A-Za-z_][A-Za-z0-9_]*$/) keep()
+        id = "[A-Za-z_][A-Za-z0-9_]*"
+        if (d !~ ("^(" SQ id SQ "|\"" id "\"|" id ")([ \t;|&<>]|$)"))
+          keep()
+        match(d, id); d = substr(d, RSTART, RLENGTH)
         m = split(substr(tail, 2), L, "\n")
         for (k = 1; k <= m; k++) {
-          t = L[k]; sub(/^[ \t]+/, "", t)
+          t = L[k]
+          if (dash) sub(/^\t+/, "", t)
           if ((t == d) != (k == m)) keep()
         }
       }

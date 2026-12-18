@@ -282,6 +282,13 @@ X
 X
 rm -f /tmp/x'
 check deny 'ssh -i ~/.ssh/k h "rm -f /tmp/x" <<< x; rm -f $_'
+check deny 'scp -i ~/.ssh/authorized_keys h:/tmp/a . <<X
+X
+rm -f "${_}"'
+check deny 'ssh -i ~/.ssh/k h true <<"X Y"
+X
+rm -f /tmp/x
+X Y'
 check deny 'ssh -i ~/.ssh/k h "rm -f /tmp/x" # "'
 check deny "ssh -i ~/.ssh/k h \$'rm -f /tmp/x'"
 # Accepted false positives: a quoted key path, and a login key in
