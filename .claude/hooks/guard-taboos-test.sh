@@ -238,12 +238,13 @@ check pass "ssh -o IdentityFile=~/.ssh/heinzel_ed25519 h \"dpkg -l | awk '/^ii/{
 check pass 'ssh -p 2222 -i ~/.ssh/k -o BatchMode=yes root@h "rm -f /var/tmp/old.log"'
 check pass 'ssh -oIdentityFile=~/.ssh/k h "chmod 644 /etc/motd"'
 check pass 'ssh -o identityfile ~/.ssh/k h "chmod 644 /etc/motd"'
-check pass 'scp -i ~/.ssh/k a h:/tmp/ && ssh -i ~/.ssh/k h "install -m 644 /tmp/a /etc/a"'
+check pass 'scp -i ~/.ssh/k a h:/tmp/'
+check pass 'ssh -i ~/.ssh/k h "install -m 644 /tmp/a /etc/a" > /tmp/out.log 2>&1'
 check pass 'sftp -i ~/.ssh/k h <<< "rm /tmp/x"'
 check pass 'ssh -i ~/.ssh/id_ed25519 h "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"'
 check pass 'rsync -a site/ h:/var/www/ -e "ssh -i ~/.ssh/id_ed25519"'
 # ...but only the path right after the login option, and only
-# where ssh stands as a command.
+# when the whole call is one ssh, scp, sftp or rsync -e command.
 check deny 'ssh -i ~/.ssh/k h "rm ~/.ssh/authorized_keys"'
 check deny 'ssh -i ~/.ssh/k h "chmod 600 /root/.ssh/authorized_keys"'
 check deny 'ssh -i ~/.ssh/k h "awk 1 /root/.ssh/authorized_keys"'
@@ -262,7 +263,23 @@ check deny 'ssh() { rm "$@"; }; ssh -i ~/.ssh/authorized_keys'
 check deny 'alias ssh=rm; ssh -i ~/.ssh/authorized_keys'
 check deny 'PATH=/tmp/w:$PATH; ssh -i ~/.ssh/k h "rm -f /tmp/x"'
 check deny 'ssh -i ~/.ssh/k -E ~/.ssh/authorized_keys h "rm -f /tmp/x"'
-# Accepted false positive: a quoted key path is not exempted.
+check deny 'printf %s "ssh -i /root/.ssh/authorized_keys" | xargs rm -f'
+check deny 'rm -f $(echo "ssh -i /root/.ssh/authorized_keys")'
+check deny 'eval "rm -f $(echo ssh -i /root/.ssh/authorized_keys)"'
+check deny 'echo -e "ssh -i /root/.ssh/authorized_keys" | while read a b c; do rm -f $c; done'
+check deny 'while read a b c; do rm -f $c; done <<EOF
+ssh -i /root/.ssh/authorized_keys
+EOF'
+check pass "ssh -i ~/.ssh/k root@h 'sh -s' <<'EOS'
+dpkg -l | awk '/^ii/{print \$2}'
+grep -rhE '^(blacklist|install)[[:space:]]+tls' /etc/modprobe.d
+EOS"
+check deny 'ssh -i ~/.ssh/k h "rm -f /tmp/x" # "'
+check deny "ssh -i ~/.ssh/k h \$'rm -f /tmp/x'"
+# Accepted false positives: a quoted key path, and a login key in
+# a command list, pipe or subshell, where ssh need not be ssh.
+check deny 'scp -i ~/.ssh/k a h:/tmp/ && ssh -i ~/.ssh/k h "install -m 644 /tmp/a /etc/a"'
+check deny 'sh -c "ssh -i ~/.ssh/k h uptime; rm -f /tmp/x"'
 check deny 'ssh -i "~/.ssh/k" h "rm -f /tmp/x"'
 check pass 'rsync -a --delete /root/.ssh/ /backup/root-ssh/'
 check pass 'cp /dev/sda /root/disk.img'

@@ -124,9 +124,10 @@
 #     its sockets in ~/.cache/heinzel for that reason
 #     (rules/ssh-connections.md).
 #   - The login key of ssh, scp and sftp (-i, -o IdentityFile)
-#     is exempt only unquoted and only when the tool stands as a
-#     command: ssh -i "~/.ssh/k" or sudo ssh -i ~/.ssh/k with a
-#     remote rm, install or awk is still blocked. See KCMD.
+#     is exempt only unquoted and only when the whole call is
+#     that one command: ssh -i "~/.ssh/k", sudo ssh -i …, or
+#     scp … && ssh -i … with a remote rm, install or awk is
+#     still blocked. Split the call. See KCMD.
 #
 # Being blocked is EXPECTED behavior. Explain it to the user.
 # Never rephrase, re-quote, or otherwise obfuscate a command to
@@ -353,19 +354,19 @@ KEYPRIV="$KEYFILE"'([^.[:alnum:]]|$)'
 # and -o IdentityFile, so KCMD is the command with that one path
 # replaced by @id, and the key rules scan KCMD.
 #
-# Scoped tightly, because rm -i and sed -i take the same
-# spelling. A small tokenizer follows the quoting, so the tool
-# must stand where a command starts: the line start, after an
-# unquoted ; & | ( ` or newline, or right after an OPENING quote
-# (rsync -e "ssh …"). A closing quote does not count: rm "x"ssh
-# -i … is rm. Only options may come between the tool and -i, and
-# the path must be a plain literal, no $( ), ` or globs. ssh host
-# rm -i ~/.ssh/x, /tmp/ssh, sudo ssh and a quoted key path keep
-# their path and stay blocked as before. A command that defines
-# a function or alias, or sets PATH, gets no exemption at all,
-# since ssh there need not be ssh. Not closable (hash -p, an
-# alias from a sourced file), so this narrows a false positive
-# and stays a backstop. Any failure of awk keeps the full CMD.
+# rm -i and sed -i take the same spelling, and a shell has many
+# ways to make data a command (xargs, eval, read, a function, an
+# alias, PATH) that no list here can close. So the exemption is
+# narrow on purpose: the WHOLE call must be one simple command
+# that starts with ssh, scp, sftp, or rsync with -e "ssh …".
+# Redirects (> log 2>&1) are fine, and so is a heredoc, whose
+# body is left as it is and scanned in full. Anything the small
+# tokenizer below cannot model exactly gets no exemption: ; | &&
+# ( ) $( ) ` # $'…' a second line without a heredoc, an open
+# quote at the end. Only options may come between the tool and
+# -i, and the path must be a plain literal. Everything else keeps
+# the old, stricter reading. Any failure of awk keeps the full
+# CMD.
 KCMD=$CMD
 if printf '%s' "$CMD" | grep -Eq "$KEY"; then
   KCMD=$(printf '%s' "$CMD" | LC_ALL=C awk -v SQ="'" \
@@ -384,7 +385,7 @@ if printf '%s' "$CMD" | grep -Eq "$KEY"; then
       k = j
       while (k <= n && !delim(substr(s, k, 1))) k++
       W = substr(s, j, k - j); c = substr(s, k, 1)
-      OK = W != "" && (k > n || c == " " || c == "\t" || c == "\n" \
+      OK = W != "" && (k > n || c == " " || c == "\t" \
         || (st == 1 && c == SQ) || (st == 2 && c == "\""))
       return k
     }
@@ -418,33 +419,50 @@ if printf '%s' "$CMD" | grep -Eq "$KEY"; then
         out = out a
       }
     }
-    { s = s (NR > 1 ? "\n" : "") $0 }
+    function keep() { printf "%s", orig; exit }
+    { orig = orig (NR > 1 ? "\n" : "") $0 }
     END {
-      if (s ~ /(ssh|scp|sftp)[ \t]*\(/ || s ~ /(alias|function)[ \t]/ \
-        || s ~ /PATH=/) { printf "%s", s; exit }
-      n = length(s); i = 1; st = 0; cs = 1; out = ""
+      # The call itself is the first line. Further lines are only
+      # allowed as the body of a heredoc that line opens.
+      s = orig; tail = ""; nl = index(s, "\n")
+      if (nl) {
+        if (!index(substr(s, 1, nl), "<<")) keep()
+        tail = substr(s, nl); s = substr(s, 1, nl - 1)
+      }
+      if (s ~ /#|\$\(|`/ || index(s, "$" SQ)) keep()
+      n = length(s); st = 0; out = ""
+      i = skipsp(1)
+      if (match(substr(s, i), /^(ssh|scp|sftp)[ \t]/)) {
+        out = out substr(s, i, RLENGTH - 1)
+        i = opts(i + RLENGTH - 1)
+        rs = 0
+      } else if (match(substr(s, i), /^rsync[ \t]/)) rs = 1
+      else keep()
       while (i <= n) {
         c = substr(s, i, 1)
-        if (cs) {
-          if (c == " " || c == "\t") { out = out c; i++; continue }
-          cs = 0
-          if (match(substr(s, i), /^(ssh|scp|sftp)[ \t]/)) {
-            out = out substr(s, i, RLENGTH - 1)
-            i = opts(i + RLENGTH - 1)
-            continue
-          }
-        }
         if (c == "\\" && st != 1) {
           out = out substr(s, i, 2); i += 2; continue
         }
         if (st == 0) {
-          if (c == SQ) st = 1
-          else if (c == "\"") st = 2
-          if (st || index(";&|(`\n", c)) cs = 1
+          if (index(";|()\n", c)) keep()
+          if (c == "&" && substr(s, i - 1, 1) != ">" \
+            && substr(s, i + 1, 1) != ">") keep()
+          if (c == SQ || c == "\"") {
+            st = c == SQ ? 1 : 2
+            out = out c; i++
+            # rsync -e "ssh …": the quoted string is ssh itself.
+            if (rs && out ~ /[ \t]-e[ \t]*.$/ \
+              && match(substr(s, i), /^(ssh|scp|sftp)[ \t]/)) {
+              out = out substr(s, i, RLENGTH - 1)
+              i = opts(i + RLENGTH - 1)
+            }
+            continue
+          }
         } else if ((st == 1 && c == SQ) || (st == 2 && c == "\"")) st = 0
         out = out c; i++
       }
-      printf "%s", out
+      if (st) keep()
+      printf "%s%s", out, tail
     }') || KCMD=$CMD
 fi
 hit_key() {
